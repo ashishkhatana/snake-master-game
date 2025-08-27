@@ -1,0 +1,164 @@
+# snake.py
+# Simple Snake game using Pygame
+# Requires: pip install pygame
+
+import pygame
+import random
+import sys
+
+# ---------- Configuration ----------
+CELL_SIZE = 20            # size of each square (pixels)
+GRID_WIDTH = 30           # number of columns
+GRID_HEIGHT = 20          # number of rows
+SCREEN_WIDTH = CELL_SIZE * GRID_WIDTH
+SCREEN_HEIGHT = CELL_SIZE * GRID_HEIGHT
+FPS_BASE = 8              # base frames per second (speed)
+FPS_INCREMENT_EVERY = 5   # increase speed every N points
+FPS_STEP = 1              # how much to increase FPS each step
+
+# Colors (R,G,B)
+WHITE = (255, 255, 255)
+BLACK = (  0,   0,   0)
+RED   = (200,  30,  30)
+GREEN = (34, 177,  76)
+DARK_GREEN = (20, 120, 50)
+GRAY  = (120, 120, 120)
+YELLOW = (240, 200, 20)
+
+# ---------- Helper functions ----------
+def random_food_position(snake):
+    """Return a random (x,y) tuple that is not on the snake."""
+    while True:
+        pos = (random.randrange(0, GRID_WIDTH), random.randrange(0, GRID_HEIGHT))
+        if pos not in snake:
+            return pos
+
+def draw_text(surface, text, size, pos, color=WHITE, center=False):
+    font = pygame.font.SysFont("consolas", size, bold=True)
+    txt = font.render(text, True, color)
+    rect = txt.get_rect()
+    if center:
+        rect.center = pos
+    else:
+        rect.topleft = pos
+    surface.blit(txt, rect)
+
+# ---------- Main Game ----------
+def main():
+    pygame.init()
+    screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+    pygame.display.set_caption("Snake Game")
+    clock = pygame.time.Clock()
+
+    # Game state variables
+    def reset():
+        head = (GRID_WIDTH // 2, GRID_HEIGHT // 2)
+        snake = [head, (head[0]-1, head[1]), (head[0]-2, head[1])]
+        direction = (1, 0)  # moving right initially
+        food = random_food_position(snake)
+        score = 0
+        fps = FPS_BASE
+        paused = False
+        game_over = False
+        return snake, direction, food, score, fps, paused, game_over
+
+    snake, direction, food, score, fps, paused, game_over = reset()
+
+    # movement mapping for arrow keys and WASD
+    key_dir = {
+        pygame.K_UP:    (0, -1),
+        pygame.K_w:     (0, -1),
+        pygame.K_DOWN:  (0, 1),
+        pygame.K_s:     (0, 1),
+        pygame.K_LEFT:  (-1, 0),
+        pygame.K_a:     (-1, 0),
+        pygame.K_RIGHT: (1, 0),
+        pygame.K_d:     (1, 0),
+    }
+
+    while True:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+
+            if event.type == pygame.KEYDOWN:
+                if event.key in key_dir and not paused and not game_over:
+                    new_dir = key_dir[event.key]
+                    # Prevent reversing direction directly
+                    if (new_dir[0] != -direction[0] or new_dir[1] != -direction[1]):
+                        direction = new_dir
+                elif event.key == pygame.K_p:
+                    paused = not paused
+                elif event.key == pygame.K_r:
+                    snake, direction, food, score, fps, paused, game_over = reset()
+                elif event.key == pygame.K_ESCAPE:
+                    pygame.quit()
+                    sys.exit()
+
+        if not paused and not game_over:
+            # Move snake
+            head_x, head_y = snake[0]
+            dx, dy = direction
+            new_head = ((head_x + dx) % GRID_WIDTH, (head_y + dy) % GRID_HEIGHT)
+            # Check collision with self
+            if new_head in snake:
+                game_over = True
+            else:
+                snake.insert(0, new_head)
+
+                # Check food eaten
+                if new_head == food:
+                    score += 1
+                    food = random_food_position(snake)
+                    # increase speed every N points
+                    if score % FPS_INCREMENT_EVERY == 0:
+                        fps += FPS_STEP
+                else:
+                    snake.pop()  # remove tail if not eaten
+
+        # ---------- Drawing ----------
+        screen.fill(BLACK)
+
+        # draw grid (subtle)
+        for x in range(0, SCREEN_WIDTH, CELL_SIZE):
+            pygame.draw.line(screen, (10,10,10), (x, 0), (x, SCREEN_HEIGHT))
+        for y in range(0, SCREEN_HEIGHT, CELL_SIZE):
+            pygame.draw.line(screen, (10,10,10), (0, y), (SCREEN_WIDTH, y))
+
+        # draw food
+        fx, fy = food
+        food_rect = pygame.Rect(fx*CELL_SIZE+3, fy*CELL_SIZE+3, CELL_SIZE-6, CELL_SIZE-6)
+        pygame.draw.rect(screen, YELLOW, food_rect, border_radius=6)
+
+        # draw snake
+        for i, segment in enumerate(snake):
+            x, y = segment
+            rect = pygame.Rect(x*CELL_SIZE, y*CELL_SIZE, CELL_SIZE, CELL_SIZE)
+            if i == 0:
+                # head
+                pygame.draw.rect(screen, GREEN, rect, border_radius=6)
+                # a little eye
+                eye_x = x*CELL_SIZE + (CELL_SIZE//2 + (direction[0]*4))
+                eye_y = y*CELL_SIZE + (CELL_SIZE//3 + (direction[1]*2))
+                pygame.draw.circle(screen, BLACK, (eye_x, eye_y), 3)
+            else:
+                pygame.draw.rect(screen, DARK_GREEN, rect, border_radius=6)
+
+        # UI: score and instructions
+        draw_text(screen, f"Score: {score}", 20, (10, 10), color=WHITE)
+        draw_text(screen, "P: Pause  R: Restart  ESC: Quit", 16, (10, SCREEN_HEIGHT - 28), color=GRAY)
+
+        if paused:
+            draw_text(screen, "PAUSED", 40, (SCREEN_WIDTH//2, SCREEN_HEIGHT//2), color=WHITE, center=True)
+
+        if game_over:
+            draw_text(screen, "GAME OVER", 48, (SCREEN_WIDTH//2, SCREEN_HEIGHT//2 - 30), color=RED, center=True)
+            draw_text(screen, f"Final Score: {score}", 28, (SCREEN_WIDTH//2, SCREEN_HEIGHT//2 + 10), color=WHITE, center=True)
+            draw_text(screen, "Press R to play again", 20, (SCREEN_WIDTH//2, SCREEN_HEIGHT//2 + 50), color=GRAY, center=True)
+
+        pygame.display.flip()
+        clock.tick(fps)
+
+if __name__ == "__main__":
+    main()
